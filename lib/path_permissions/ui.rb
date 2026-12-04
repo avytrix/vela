@@ -17,6 +17,8 @@ module PathPermissions
         mapper.post "#{base}/toggle", to: 'vela/path_permissions#toggle'
         mapper.post "#{base}/add", to: 'vela/path_permissions#add'
         mapper.post "#{base}/remove", to: 'vela/path_permissions#remove'
+        mapper.get "#{base}/suggest/paths", to: 'vela/path_permissions#suggest_paths'
+        mapper.get "#{base}/suggest/principals", to: 'vela/path_permissions#suggest_principals'
       end
     rescue StandardError => e
       Rails.logger.warn("path_permissions: settings page routes not installed: #{e.class}: #{e.message}")
@@ -37,14 +39,14 @@ module PathPermissions
       user.admin? || project.team.max_member_access(user.id) >= ::Gitlab::Access::MAINTAINER
     end
 
-    # Adds "Path permissions" under Settings for admins, Owners and Maintainers.
+    # Adds "Folder access" under Settings for admins, Owners and Maintainers.
     module SidebarLink
       def configure_menu_items
         shown = super
         project = context.project
         return shown unless project && UI.can_manage?(context.current_user, project)
 
-        add_item(::Sidebars::MenuItem.new(title: 'Path permissions', link: "/#{project.full_path}#{PATH}",
+        add_item(::Sidebars::MenuItem.new(title: 'Folder access', link: "/#{project.full_path}#{PATH}",
                                           active_routes: { path: 'vela/path_permissions#show' }, item_id: :vela_path_permissions))
         true
       end

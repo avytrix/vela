@@ -270,7 +270,7 @@ PAGE="$BASE/root/$PNAME/-/path_permissions"
 csrf() { curl -s -b "$1" "$2" | python3 -c "import sys,re;print(re.search(r'name=\"authenticity_token\" value=\"([^\"]+)\"',sys.stdin.read()).group(1))"; }
 record "settings page: admin can open it" 200 $(wcode $W/root.jar $PAGE)
 record "settings page: a Developer gets 404" 404 $(wcode $W/alice.jar $PAGE)
-case "$(curl -s -b $W/root.jar $PAGE)" in *"Path permissions"*"git clone"*) sees=yes;; *) sees=no;; esac
+case "$(curl -s -b $W/root.jar $PAGE)" in *"Folder and file access"*"git clone"*) sees=yes;; *) sees=no;; esac
 record "settings page: shows the clone-limit warning" yes $sees
 CT=$(csrf $W/root.jar $PAGE)
 ac=$(curl -s -o /dev/null -w '%{http_code}' -b $W/root.jar -X POST $PAGE/add --data-urlencode "authenticity_token=$CT" -d path=uitest -d path_type=dir -d principal_type=group --data-urlencode "principal=fe-$RUN" -d effect=allow -d 'levels[]=view' -d 'levels[]=read')
@@ -282,6 +282,18 @@ case "$(curl -s -b $W/root.jar "$PAGE?explain_user=$AU&explain_path=uitest/x.txt
 record "settings page: Test as user explains a blocked write" yes $ex
 bad=$(curl -s -o /dev/null -w '%{http_code}' -b $W/root.jar -X POST $PAGE/add --data-urlencode "authenticity_token=$CT" -d 'path=../evil' -d path_type=dir -d principal_type=group --data-urlencode "principal=fe-$RUN" -d effect=allow -d 'levels[]=view')
 record "settings page: a malformed path is refused (nothing stored)" 0 "$(psql "SELECT count(*) FROM path_permission_rules WHERE project_id=$PID AND path LIKE '%evil%'")"
+# search-as-you-type endpoints behind the Add form (JSON, same access check as the page)
+sp=$(curl -s -b $W/root.jar "$PAGE/suggest/paths?q=front")
+case "$sp" in *'"items"'*'frontend'*) f=yes;; *) f=no;; esac
+record "settings page: path suggestions list a folder of the default branch" yes $f
+case "$(curl -s -b $W/root.jar "$PAGE/suggest/paths?q=../x/")" in '{"items":[]}') f=yes;; *) f=no;; esac
+record "settings page: a malformed path query returns no suggestions" yes $f
+case "$(curl -s -b $W/root.jar "$PAGE/suggest/principals?type=group&q=fe-$RUN")" in *"fe-$RUN"*) f=yes;; *) f=no;; esac
+record "settings page: group suggestions find the group by name" yes $f
+case "$(curl -s -b $W/root.jar "$PAGE/suggest/principals?type=user&q=$AU")" in *"$AU"*) f=yes;; *) f=no;; esac
+record "settings page: user suggestions find the user by username" yes $f
+record "settings page: a Developer gets 404 for suggestions" 404 $(wcode $W/alice.jar "$PAGE/suggest/paths?q=a")
+record "settings page: suggestions need a session" refused "$(case $(curl -s -o /dev/null -w '%{http_code}' "$PAGE/suggest/paths?q=a") in 200) echo accepted;; *) echo refused;; esac)"
 rc=$(curl -s -o /dev/null -w '%{http_code}' -b $W/root.jar -X POST $PAGE/remove --data-urlencode "authenticity_token=$CT" -d path=uitest -d path_type=dir -d principal_type=group -d "principal_id=$FEG")
 record "settings page: removing the rule" 0 "$(psql "SELECT count(*) FROM path_permission_rules WHERE project_id=$PID AND path='uitest'")"
 record "settings page: changes are in the audit log" 2 "$(psql "SELECT count(*) FROM path_permission_audits WHERE project_id=$PID AND action IN ('add_rule','delete_rule')")"

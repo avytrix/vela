@@ -210,7 +210,7 @@ Rules to remember:
 
 To undo a rule: `DELETE FROM path_permission_rules WHERE id = ...;`. To switch a project off: `UPDATE path_permission_settings SET enabled = false WHERE project_id = 42;`.
 
-**Prefer the settings page.** With the overlay installed, open the project, then **Settings, Path permissions**. It shows the rules as a table of path and group or user against View, Read and Write, with an add form, an on/off switch, a "Test as user" box that explains which rule decided, and a change history. Only admins, Owners and Maintainers see it. The SQL below does the same thing and is what you use for scripts and for the first test.
+**Prefer the settings page.** With the overlay installed, open the project, then **Settings, Folder access**. It shows the rules as a table of path and group or user against View, Read and Write, with an add form that suggests folders and files from the default branch and groups and users as you type, an on/off switch, a "Test as user" box that explains which rule decided, and a change history. Only admins, Owners and Maintainers see it. The SQL below does the same thing and is what you use for scripts and for the first test.
 
 ### 8. Test it
 

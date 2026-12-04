@@ -3,9 +3,40 @@
   .vela-grid td, .vela-grid th { padding: 6px 10px; }
   .vela-yes { color: #108548; font-weight: 600; } .vela-no { color: #dd2b0e; font-weight: 600; } .vela-dash { color: #89888d; }
   .vela-note { border-left: 4px solid #e9be74; background: #fdf1dd; color: #3a2a07; padding: 10px 14px; margin-bottom: 16px; }
+  .vela-badge { display: inline-block; font-size: 12px; line-height: 18px; padding: 0 6px; margin-right: 6px; border-radius: 9px; border: 1px solid rgba(128,128,128,.45); color: #626168; }
+
+  .vela-card { border: 1px solid rgba(128,128,128,.35); border-radius: 8px; padding: 16px 20px; max-width: 760px; }
+  .vela-field { margin-bottom: 18px; border: 0; padding: 0; min-width: 0; }
+  .vela-field > legend, .vela-field > label.vela-label { display: block; font-weight: 600; margin-bottom: 6px; padding: 0; font-size: inherit; border: 0; width: auto; }
+  .vela-help { display: block; margin-top: 4px; font-size: 13px; color: #626168; }
+  .vela-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+  .vela-grow { flex: 1 1 280px; min-width: 0; }
+  .vela-pills { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+  .vela-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid rgba(128,128,128,.5); border-radius: 18px; cursor: pointer; margin: 0; font-weight: normal; }
+  .vela-pill:has(input:checked) { border-color: #1f75cb; background: rgba(31,117,203,.12); }
+  .vela-pill:has(input:focus-visible) { outline: 2px solid #1f75cb; outline-offset: 2px; }
+  .vela-pill.vela-deny:has(input:checked) { border-color: #dd2b0e; background: rgba(221,43,14,.1); }
+  .vela-card input.form-control, .vela-card select.form-control { width: 100%; }
+
+  .vela-combo { position: relative; display: block; }
+  .vela-pop { position: absolute; z-index: 1000; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none; max-height: 300px; overflow: auto;
+    background: #fff; color: #333238; border: 1px solid rgba(128,128,128,.5); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+  .vela-pop[hidden] { display: none; }
+  .vela-opt { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+  .vela-opt.vela-active { background: rgba(31,117,203,.14); }
+  .vela-opt .vela-icon { flex: none; color: #626168; }
+  .vela-opt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .vela-opt-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vela-opt-sub { font-size: 12px; color: #626168; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vela-opt-open { flex: none; border: 0; background: transparent; color: inherit; font-size: 20px; line-height: 1; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; }
+  .vela-opt-open:hover { background: rgba(128,128,128,.25); }
+  .vela-opt-note { padding: 8px 10px; font-size: 13px; color: #626168; }
+  .gl-dark .vela-pop { background: #1f1e24; color: #ececef; border-color: #4f4f54; }
+  .gl-dark .vela-opt .vela-icon, .gl-dark .vela-opt-sub, .gl-dark .vela-opt-note, .gl-dark .vela-help, .gl-dark .vela-badge { color: #a4a3a8; }
+  .gl-dark .vela-note { background: #3b2d0c; color: #f5dca6; }
 </style>
 <div class="gl-mb-5">
-  <h1 class="gl-heading-1">Path permissions</h1>
+  <h1 class="gl-heading-1">Folder and file access</h1>
   <p>Decide which users and groups can <b>view</b>, <b>read</b> or <b>write</b> each folder or file. Only maintainers, owners and admins can change this page. Admins and owners are never restricted.</p>
   <div class="vela-note">
     <b>Limit:</b> writes are blocked for real. View and Read only hide paths inside GitLab's pages and API. Anyone who can <code>git clone</code> or <code>git fetch</code> still gets every file, so do not use this to keep secrets out of a repository people can clone.
@@ -36,12 +67,12 @@
     <% by_level = rows.map { |r| [r[:rule].level, r[:rule].effect] }.to_h %>
     <tr>
       <td><code><%= path %><%= '/' if type == :dir %></code></td>
-      <td><%= @names.call(ptype, pid) %></td>
+      <td><span class="vela-badge"><%= ptype %></span><%= @names.call(ptype, pid) %></td>
       <% %i[view read write].each do |l| %>
         <td><% case by_level[l] when :allow %><span class="vela-yes">allow</span><% when :deny %><span class="vela-no">deny</span><% else %><span class="vela-dash">not granted</span><% end %></td>
       <% end %>
       <td>
-        <form method="post" action="<%= page %>/remove" onsubmit="return confirm('Remove this rule?');">
+        <form method="post" action="<%= page %>/remove" data-vela-confirm="Remove this rule?">
           <input type="hidden" name="authenticity_token" value="<%= form_authenticity_token %>">
           <input type="hidden" name="path" value="<%= path %>"><input type="hidden" name="path_type" value="<%= type %>">
           <input type="hidden" name="principal_type" value="<%= ptype %>"><input type="hidden" name="principal_id" value="<%= pid %>">
@@ -54,32 +85,60 @@
 </table>
 
 <h3 class="gl-heading-3">Add a rule</h3>
-<form method="post" action="<%= page %>/add" class="gl-mb-5">
+<form method="post" action="<%= page %>/add" class="vela-card gl-mb-5" data-vela-levels>
   <input type="hidden" name="authenticity_token" value="<%= form_authenticity_token %>">
-  <p>
-    <label>Path <input name="path" class="form-control" style="display:inline-block;width:260px" placeholder="frontend or docs/readme.md" required></label>
-    <label>is a <select name="path_type"><option value="dir">folder</option><option value="file">file</option></select></label>
-  </p>
-  <p>
-    <label>For
-      <select name="principal_type"><option value="group">group (full path)</option><option value="user">user (username)</option></select>
-    </label>
-    <input name="principal" class="form-control" style="display:inline-block;width:260px" placeholder="my-group/frontend-team or alice" required>
-  </p>
-  <p>
-    <select name="effect"><option value="allow">Allow</option><option value="deny">Deny</option></select>
-    <label><input type="checkbox" name="levels[]" value="view" checked> View</label>
-    <label><input type="checkbox" name="levels[]" value="read" checked> Read</label>
-    <label><input type="checkbox" name="levels[]" value="write" checked> Write</label>
-  </p>
+
+  <div class="vela-field">
+    <label class="vela-label" for="vela-path">Folder or file</label>
+    <div class="vela-row">
+      <div class="vela-grow">
+        <input id="vela-path" name="path" class="form-control" placeholder="Start typing, for example docs or apps/web" required
+               data-vela-combo="paths" data-url="<%= page %>/suggest/paths" data-path-type="#vela-path-type" aria-describedby="vela-path-help">
+      </div>
+      <select id="vela-path-type" name="path_type" class="form-control" style="width:auto" aria-label="This path is a">
+        <option value="dir">Folder</option><option value="file">File</option>
+      </select>
+    </div>
+    <span class="vela-help" id="vela-path-help">Suggestions come from this project's default branch. Pick a folder to cover everything inside it. A path that does not exist yet is fine.</span>
+  </div>
+
+  <fieldset class="vela-field">
+    <legend>Who</legend>
+    <div class="vela-pills" style="margin-bottom:8px">
+      <label class="vela-pill"><input type="radio" name="principal_type" value="group" checked> Group</label>
+      <label class="vela-pill"><input type="radio" name="principal_type" value="user"> User</label>
+    </div>
+    <input id="vela-principal" name="principal" class="form-control" placeholder="Search groups or users" required aria-label="Group or user"
+           data-vela-combo="principals" data-url="<%= page %>/suggest/principals" data-type-name="principal_type" aria-describedby="vela-principal-help">
+    <span class="vela-help" id="vela-principal-help">Groups linked to this project and project members are listed first. Type to search all groups you can see or all users.</span>
+  </fieldset>
+
+  <fieldset class="vela-field">
+    <legend>What they get</legend>
+    <div class="vela-pills" style="margin-bottom:8px">
+      <label class="vela-pill"><input type="radio" name="effect" value="allow" checked> Allow</label>
+      <label class="vela-pill vela-deny"><input type="radio" name="effect" value="deny"> Deny</label>
+    </div>
+    <div class="vela-pills">
+      <label class="vela-pill"><input type="checkbox" name="levels[]" value="view" checked> View</label>
+      <label class="vela-pill"><input type="checkbox" name="levels[]" value="read" checked> Read</label>
+      <label class="vela-pill"><input type="checkbox" name="levels[]" value="write" checked> Write</label>
+    </div>
+    <span class="vela-help" data-vela-level-hint>Allow: Write includes Read and View. People you list can then use the path; everyone else cannot.</span>
+  </fieldset>
+
   <button type="submit" class="btn btn-confirm btn-md gl-button">Add rule</button>
 </form>
 
 <h2 class="gl-heading-2">Test as user</h2>
 <form method="get" action="<%= page %>" class="gl-mb-3">
-  <input name="explain_user" class="form-control" style="display:inline-block;width:200px" placeholder="username" value="<%= params[:explain_user] %>">
-  <input name="explain_path" class="form-control" style="display:inline-block;width:300px" placeholder="path, e.g. backend/api.rb" value="<%= params[:explain_path] %>">
-  <button type="submit" class="btn btn-default btn-md gl-button">Check</button>
+  <div class="vela-row" style="max-width:760px">
+    <div style="flex:1 1 200px;min-width:0"><input name="explain_user" class="form-control" placeholder="Username" aria-label="Username" autocomplete="off" value="<%= params[:explain_user] %>"
+      data-vela-combo="principals" data-fixed-type="user" data-url="<%= page %>/suggest/principals"></div>
+    <div style="flex:2 1 300px;min-width:0"><input name="explain_path" class="form-control" placeholder="Path, for example backend/api.rb" aria-label="Path" value="<%= params[:explain_path] %>"
+      data-vela-combo="paths" data-url="<%= page %>/suggest/paths"></div>
+    <button type="submit" class="btn btn-default btn-md gl-button">Check</button>
+  </div>
 </form>
 <% if @explain %>
   <% if @explain[:error] %><div class="gl-alert gl-alert-warning"><%= @explain[:error] %></div>
@@ -98,3 +157,5 @@
 <% @audits.each do |at, actor, action, detail| %><tr><td><%= at %></td><td><%= actor %></td><td><%= action %> <code><%= detail.to_s[0, 160] %></code></td></tr><% end %>
 <% if @audits.empty? %><tr><td colspan="3" class="gl-text-subtle">No changes yet.</td></tr><% end %>
 </tbody></table>
+
+<script nonce="<%= content_security_policy_nonce %>"><%= raw @script %></script>
