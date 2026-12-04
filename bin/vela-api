@@ -1,0 +1,19 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# REST API for vela. Callers send their own GitLab token as `Authorization: Bearer <token>`.
+# Env: VELA_GITLAB_URL, VELA_API_SECRET (32+ characters, signs plan tokens), VELA_TOKEN (optional service token),
+#      VELA_AUDIT_LOG (optional JSONL path), VELA_API_BIND (default 127.0.0.1), VELA_API_PORT (default 8787).
+# Put a reverse proxy with TLS in front of it before exposing it beyond localhost.
+require_relative '../api/vela_api/rest'
+
+config = {
+  gitlab_url: ENV['VELA_GITLAB_URL'] || abort('vela-api: set VELA_GITLAB_URL'),
+  secret: ENV['VELA_API_SECRET'] || abort('vela-api: set VELA_API_SECRET (32+ characters)'),
+  service_token: ENV['VELA_TOKEN'],
+  audit_log: ENV['VELA_AUDIT_LOG']
+}
+abort 'vela-api: VELA_API_SECRET must be at least 32 characters' if config[:secret].length < 32
+server = VelaApi::Server.new(VelaApi::Rest.new(config), host: ENV.fetch('VELA_API_BIND', '127.0.0.1'), port: Integer(ENV.fetch('VELA_API_PORT', '8787')))
+warn "vela-api #{VelaApi::VERSION} listening on #{ENV.fetch('VELA_API_BIND', '127.0.0.1')}:#{server.port}"
+server.run

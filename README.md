@@ -168,6 +168,9 @@ Want an agent to do the install and set the permissions for you? Point it at
 a backup step, a dry-run of the rules, real push tests and a plain report. Agents
 working on vela's own code should read [`AGENTS.md`](./AGENTS.md).
 
+Agents and scripts can also call vela directly: a REST API and an MCP server that preview and apply rule
+changes. See [docs/api.md](./docs/api.md).
+
 ## Try it locally
 
 You need Docker (Colima works too). This starts a throwaway GitLab CE 19.0.2 with vela loaded:

@@ -29,6 +29,7 @@ lib/path_permissions/
   store.rb         loads rules and group ids from the add-on's tables
   admin.rb, ui.rb, ui/   Tier B: the Project Settings page (isolated, optional)
   install.rb       boot guard; raises if GitLab dropped a method we wrap
+api/               optional REST API and MCP server (plain Ruby stdlib, no gems). core.rb is the logic; rest.rb and mcp.rb are adapters. bin/vela-api, bin/vela-mcp. See docs/api.md
 server-hook/       Tier A: the script GitLab runs as a global pre-receive hook
 overlay/           the one initializer copied into GitLab (Tier B)
 db/schema.sql      add-on tables and grants (Tier B)

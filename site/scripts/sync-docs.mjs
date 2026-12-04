@@ -50,6 +50,13 @@ const PAGES = [
 		description:
 			"A checklist for an AI agent that installs vela and sets path permissions on a GitLab server, with approval gates, a backup, a dry run and real push tests.",
 	},
+	{
+		src: "docs/api.md",
+		slug: "api",
+		title: "REST API and MCP server",
+		description:
+			"Read, explain, preview and change vela path rules from a script or an AI agent: the REST API, the MCP server, who may do what, and the two step change.",
+	},
 	{ separator: "How it works" },
 	{
 		src: "docs/design.md",
