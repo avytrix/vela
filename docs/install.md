@@ -116,12 +116,15 @@ sudo cp -a /etc/gitlab /root/gitlab-config-backup-$(date +%F)
 
 ### 2. Get vela
 
-Pick a released tag when one exists. Until then use a commit you have reviewed.
+Install a release from GitHub, not a branch. Each release on [github.com/avytrix/vela/releases](https://github.com/avytrix/vela/releases) has `vela-vX.Y.Z.tar.gz`, its `SHA256SUMS`, and an attestation that GitHub Actions built it from that tag.
 
 ```bash
-git clone https://github.com/avytrix/vela.git /tmp/vela
-cd /tmp/vela
-git log --oneline -1          # note this commit; it is the version you are installing
+V=v0.1.0                      # the release you are installing
+cd /tmp && curl -fsSLO https://github.com/avytrix/vela/releases/download/$V/vela-$V.tar.gz \
+  && curl -fsSLO https://github.com/avytrix/vela/releases/download/$V/SHA256SUMS
+sha256sum -c SHA256SUMS       # must say OK
+gh attestation verify vela-$V.tar.gz -R avytrix/vela   # optional, needs the gh CLI
+tar -xzf vela-$V.tar.gz && mv vela-$V /tmp/vela && cd /tmp/vela
 bin/test                      # needs Ruby 3.3+; optional but quick
 ```
 
@@ -258,6 +261,21 @@ Set `app_role` to the database user in your `config/database.yml`.
 ## Option D: Kubernetes (Helm chart)
 
 Not tested. The initializer must exist in the **webservice** and **sidekiq** images, and `lib/` must be readable at `/opt/vela-path-permissions/lib` in both. The usual route is a small custom image built `FROM` the GitLab CE images that adds those files. Create the tables against the chart's PostgreSQL with the same `schema.sql`. If you try this, please tell us how it went.
+
+## Updating vela
+
+Update from a GitHub release only, the same way as the first install.
+
+1. Back up: `sudo gitlab-backup create` and `sudo cp -a /opt/vela-path-permissions /root/vela-backup-$(date +%F)`.
+2. Download the new release, check `SHA256SUMS`, and unpack it to `/tmp/vela` (step 2 of Option A).
+3. Read the release notes. If `db/schema.sql` changed, run it again (step 4 of Option A). It only adds what is missing.
+4. Copy the files over the old ones. Your rules, `/etc/vela/hook.env` and each project's `VELA_PATH_POLICY` stay as they are.
+   - Tier A: `sudo cp -r lib server-hook /opt/vela-path-permissions/`, then copy `server-hook/vela` into `pre-receive.d` again (Tier A, step 2).
+   - Tier B: `sudo cp -r lib overlay /opt/vela-path-permissions/` and copy `overlay/zz_path_permissions.rb` into GitLab's initializers again (step 3).
+5. Tier B only: `sudo gitlab-ctl restart`.
+6. Run `sudo bin/doctor --deep` and push a test change to an enabled project.
+
+To go back, copy the backup from step 1 over `/opt/vela-path-permissions` and repeat steps 4 to 6.
 
 ## Upgrading and downgrading GitLab
 

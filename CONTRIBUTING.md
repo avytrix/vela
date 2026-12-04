@@ -75,6 +75,9 @@ These rules apply to everyone with write access, and GitHub enforces most of the
 **Releases**
 
 - Only maintainers create `v*` tags. Tags are protected; they cannot be moved or deleted.
+- A release is a `vX.Y.Z` tag on `main`. Pushing it runs `.github/workflows/release.yml`: it tests that commit, packs
+  `vela-vX.Y.Z.tar.gz` with `SHA256SUMS`, attests the build and publishes the GitHub Release. `v0.x` releases are pre-releases.
+- GitLab servers update from a GitHub release only (`docs/install.md`, Updating vela), never from a branch.
 
 **Security**
 
