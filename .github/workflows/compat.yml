@@ -1,13 +1,25 @@
 name: Compatibility
 
 # Runs the live end-to-end suite against real GitLab CE images, for both tiers, in parallel. Slow (about
-# 20 to 30 minutes a job). The full matrix runs weekly and on demand. A pull request that changes the add-on
-# runs only the small subset below (the version that has been hardest to support), plus the package upgrade
+# 20 to 30 minutes a job). The full matrix runs weekly, on demand, and on every push to main that changes the
+# add-on, because GitLab is the primary repository and changes reach GitHub only after they are merged there. A pull
+# request that changes the add-on runs only the small subset below (the version that has been hardest to support), plus the package upgrade
 # test when the upgrade path changed. Edit PR_SUBSET to widen it. A version is listed as supported only when its results here are green.
 on:
   workflow_dispatch:
   schedule:
     - cron: "0 4 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "lib/**"
+      - "server-hook/**"
+      - "overlay/**"
+      - "db/**"
+      - "dev/**"
+      - "api/**"
+      - "bin/**"
+      - ".github/workflows/compat.yml"
   pull_request:
     branches: [main]
     paths:
@@ -16,11 +28,14 @@ on:
       - "overlay/**"
       - "db/**"
       - "dev/**"
+      - "api/**"
+      - "bin/**"
       - ".github/workflows/compat.yml"
 
 concurrency:
   group: compat-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to main must not cancel the full matrix of the one before it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -38,13 +53,13 @@ jobs:
           fetch-depth: 0
       - id: m
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           PR_SUBSET='{"include":[{"tag":"15.11.0-ce.0","tier":"overlay"}]}'
           FULL='{"tag":["19.5.3-ce.0","19.0.11-ce.0","19.0.2-ce.0","18.11.0-ce.0","17.11.0-ce.0","16.11.0-ce.0","15.11.0-ce.0"],"tier":["hook","overlay"]}'
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then echo "matrix=$PR_SUBSET" >> "$GITHUB_OUTPUT"; else echo "matrix=$FULL" >> "$GITHUB_OUTPUT"; fi
           # The package upgrade job takes most of an hour; on a pull request run it only when the upgrade path changed.
-          if [ "$GITHUB_EVENT_NAME" != pull_request ] || git diff --name-only "$BASE" HEAD | grep -qE '^(overlay/|dev/up\.sh|dev/upgrade-test\.sh|\.github/workflows/compat\.yml)'; then
+          if [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || git diff --name-only "$BASE" HEAD 2>/dev/null | grep -qE '^(overlay/|dev/up\.sh|dev/upgrade-test\.sh|\.github/workflows/compat\.yml)'; then
             echo "upgrade=true" >> "$GITHUB_OUTPUT"; fi
 
   e2e:
@@ -57,6 +72,10 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # The suite also starts the API and MCP server, which are plain Ruby and run here beside the container.
+      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+        with:
+          ruby-version: "3.4"
       - name: Run the suite
         env:
           PUMA_WORKERS: "2"

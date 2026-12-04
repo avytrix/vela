@@ -12,6 +12,11 @@ row here is green. Re-run any row with `dev/compat.sh <tag> <overlay|hook>`, or 
 | 18.11, 17.11, 16.11 | 23 of 23 | 68 of 68 | fresh installs, 2 web workers |
 | 15.11 | 23 of 23 | 69 of 69 | needed a fix for older GitLab (plain-diff fallback); the 69th case covers it |
 
+**The counts above are from before the Folder access suggestions and the REST API and MCP server were added to `dev/e2e.sh`.**
+Those cases have not been run on any GitLab version yet. The compatibility workflow now runs the full matrix on every push
+to `main` that changes the add-on, so the next run extends each row; until it is green, treat the new features as untested
+on that version.
+
 The overlay runs for 16.11 to 19.5 were made **before** the last overlay change (admins exempt first, plain-diff
 fallback). That change is covered by unit tests and by the 15.11 and 19.x-era hook runs, but those versions were not
 re-run on the final overlay code. The scheduled full matrix does that.

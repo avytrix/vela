@@ -301,6 +301,52 @@ nc=$(curl -s -o /dev/null -w '%{http_code}' -X POST $PAGE/add -d path=x)
 [ "$nc" = 200 ] && v=accepted || v=refused
 record "settings page: a request without a session or CSRF token is refused (HTTP $nc)" refused $v
 fi
+# ---------- REST API and MCP server (optional service: plain Ruby, runs here next to the container) ----------
+if command -v ruby >/dev/null 2>&1 && ruby -e 'exit((RUBY_VERSION.split(".").first(2).map(&:to_i) <=> [3, 0]) >= 0 ? 0 : 1)' 2>/dev/null; then
+  APID=$(mkproject e2e-api)
+  AP_PORT=$((30000 + RANDOM % 20000)); AP_LOG="$W/audit.jsonl"
+  VELA_GITLAB_URL=$BASE VELA_API_SECRET=$(openssl rand -hex 24) VELA_TOKEN=$RT VELA_AUDIT_LOG=$AP_LOG VELA_API_PORT=$AP_PORT bin/vela-api >"$W/api.log" 2>&1 &
+  AP_PID=$!
+  trap 'kill $AP_PID 2>/dev/null; fix_rules >/dev/null 2>&1' EXIT
+  for i in $(seq 1 20); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$AP_PORT/healthz)" = 200 ] && break; sleep 1; done
+  AP=http://127.0.0.1:$AP_PORT/api/v1/projects/$APID
+  ap() { curl -s -H "Authorization: Bearer $1" "${@:2}"; } # token, then curl arguments
+  record "api: health needs no token" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$AP_PORT/healthz)"
+  record "api: a request without a token is refused" 401 "$(curl -s -o /dev/null -w '%{http_code}' $AP)"
+  record "api: an admin sees role admin" admin "$(ap $RT $AP | json 'd["role"]')"
+  record "api: a Developer sees role developer" developer "$(ap $AT $AP | json 'd["role"]')"
+  record "api: a Developer may not preview a change" 403 "$(ap $AT -o /dev/null -w '%{http_code}' -X POST $AP/changes -d '{"ops":[{"op":"set_enabled","enabled":true}]}')"
+  record "api: a user who is not a member is told the project does not exist" 404 "$(ap $AT -o /dev/null -w '%{http_code}' http://127.0.0.1:$AP_PORT/api/v1/projects/999999999)"
+
+  OPS="{\"ops\":[{\"op\":\"add_rule\",\"path\":\"frontend\",\"principal\":{\"group\":\"fe-$RUN\"},\"levels\":[\"view\",\"read\",\"write\"]},{\"op\":\"set_enabled\",\"enabled\":true}]}"
+  PREV=$(ap $RT -X POST $AP/changes -d "$OPS")
+  PLAN=$(echo "$PREV" | json 'd.get("plan","")')
+  record "api: preview returns a plan that enables the policy" "True" "$(echo "$PREV" | json 'bool(d.get("plan")) and d.get("enabled_after") is True')"
+  record "api: preview changed nothing yet" 404 "$(code $RT $BASE/api/v4/projects/$APID/variables/VELA_PATH_POLICY)"
+  record "api: apply writes the policy" True "$(ap $RT -X POST $AP/changes/apply -d "{\"plan\":\"$PLAN\"}" | json 'd.get("applied")')"
+  record "api: the stored policy is enabled with 3 rules" "3 True" "$(api $RT $BASE/api/v4/projects/$APID/variables/VELA_PATH_POLICY | json 'd["value"]' | json 'len(d["rules"]), d["enabled"]')"
+  record "api: applying the same plan again is refused" 409 "$(ap $RT -o /dev/null -w '%{http_code}' -X POST $AP/changes/apply -d "{\"plan\":\"$PLAN\"}")"
+  record "api: the change is in the audit log" 1 "$(grep -c apply_change "$AP_LOG" 2>/dev/null || echo 0)"
+  record "api: a Developer on the list sees the rule for a path they can view" frontend "$(ap $AT $AP/rules | json '",".join(sorted({r["path"] for r in d["rules"]}))')"
+  record "api: a Developer not on the list sees no rules (no hidden path names)" 0 "$(ap $BT $AP/rules | json 'len(d["rules"])')"
+  record "api: explain says the other group cannot view the folder" False "$(ap $RT -X POST $AP/explain -d "{\"user\":\"$BU\",\"path\":\"frontend/a.js\"}" | json 'd["levels"]["view"]["allowed"]')"
+  mc=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"vela_status\",\"arguments\":{\"project\":\"$APID\"}}}" \
+    | VELA_GITLAB_URL=$BASE GITLAB_TOKEN=$RT bin/vela-mcp 2>/dev/null | tail -1)
+  record "mcp: vela_status over stdio reports the policy enabled" True "$(echo "$mc" | json 'd["result"]["structuredContent"]["enabled"]')"
+  if [ "$MODE" = hook ]; then
+    # The rule the API wrote is the one the server hook enforces.
+    apc() { curl -s -o /dev/null -w '%{http_code}' -H "PRIVATE-TOKEN: $1" -H 'Content-Type: application/json' -X POST $BASE/api/v4/projects/$APID/repository/commits \
+      -d "{\"branch\":\"apiw-$2-$RANDOM\",\"start_branch\":\"main\",\"commit_message\":\"api\",\"actions\":[{\"action\":\"create\",\"file_path\":\"frontend/$2.txt\",\"content\":\"1\"}]}"; }
+    st=$(apc $BT bob); [ "$st" = 201 ] && v=allowed || v=rejected; record "api rule is enforced: the other group's write to frontend/ (HTTP $st)" rejected $v
+    st=$(apc $AT alice); [ "$st" = 201 ] && v=allowed || v=rejected; record "api rule is enforced: the listed group's write to frontend/ (HTTP $st)" allowed $v
+  fi
+  kill $AP_PID 2>/dev/null; wait $AP_PID 2>/dev/null
+  trap 'fix_rules >/dev/null 2>&1' EXIT
+else
+  record "api: Ruby 3.0 or newer is available to run the API cases" yes no
+fi
+
 # ---------- revocation, disabled project, fail closed ----------
 api $RT -X DELETE $BASE/api/v4/groups/$FEG/members/$AID >/dev/null
 fresh $D t14; edit $D frontend/app.js; commit $D; out=$(push $D HEAD:refs/heads/t14); record "after removal from fe group, alice edits frontend/" rejected $(verdict $?)

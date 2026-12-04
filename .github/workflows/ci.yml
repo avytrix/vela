@@ -20,12 +20,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitLab CE 19.0 ships Ruby 3.3; 3.4 catches upgrades early.
-        ruby: ["3.3", "3.4"]
+        # The server hook runs on the Ruby that ships inside GitLab: 3.0 (GitLab 15.11), 3.1, 3.2, 3.3 (19.0). 3.4 catches
+        # upgrades early. The API and MCP server (api/) run on the same range.
+        ruby: ["3.0", "3.1", "3.2", "3.3", "3.4"]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
         with:
           ruby-version: ${{ matrix.ruby }}
-      - run: ruby -wc lib/path_permissions/*.rb overlay/*.rb
-      - run: bin/test
+      # age is needed by the encryption test; without it that test would skip and hide a break.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
+      - run: ruby -wc lib/path_permissions/*.rb lib/path_permissions/ui/*.rb overlay/*.rb api/vela_api/*.rb bin/vela-api bin/vela-mcp
+      - name: Run the tests (a skipped test fails the job)
+        run: |
+          bin/test | tee test.out
+          grep -Eq ' 0 skips' test.out
