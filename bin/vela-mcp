@@ -1,0 +1,19 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# MCP server for vela over stdio. Add to an MCP client with:
+#   command: /path/to/vela/bin/vela-mcp
+#   env: VELA_GITLAB_URL=https://git.example.com  GITLAB_TOKEN=<your own token>
+# Optional: VELA_TOKEN (service token, lets Owners explain access for other people), VELA_AUDIT_LOG.
+require 'securerandom'
+require_relative '../api/vela_api/mcp'
+require_relative '../api/vela_api/gitlab'
+
+base = ENV['VELA_GITLAB_URL'] or abort 'vela-mcp: set VELA_GITLAB_URL'
+token = ENV['GITLAB_TOKEN'] or abort 'vela-mcp: set GITLAB_TOKEN (your own GitLab token)'
+# Plans only need to live as long as this process, so a random secret is enough unless one is given.
+secret = ENV['VELA_API_SECRET'] || SecureRandom.hex(32)
+service = ENV['VELA_TOKEN'] ? VelaApi::Gitlab.new(base, ENV['VELA_TOKEN']) : nil
+core = VelaApi::Core.new(gitlab: VelaApi::Gitlab.new(base, token), service: service, secret: secret, audit_log: ENV['VELA_AUDIT_LOG'])
+$stdout.sync = true
+VelaApi::Mcp.new(core).run
